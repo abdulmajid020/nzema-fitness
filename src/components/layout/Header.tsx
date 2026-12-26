@@ -66,12 +66,12 @@ export const Header: React.FC<HeaderProps> = ({
         {onOpenAddSub && (
           <button
             onClick={onOpenAddSub}
-            title="New Subscription"
-            aria-label="New Subscription"
+            title="Record Payment"
+            aria-label="Record Payment"
             className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition shadow-xs active:scale-95 cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">New Subscription</span>
+            <span className="hidden sm:inline">Record Payment</span>
           </button>
         )}
       </div>

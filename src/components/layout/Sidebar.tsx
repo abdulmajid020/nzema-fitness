@@ -34,12 +34,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       badge: null
     },
     {
-      name: 'Subscriptions',
-      href: '/subscriptions',
-      icon: CreditCard,
-      badge: metrics.activeSubscriptions ? `${metrics.activeSubscriptions}` : null
-    },
-    {
       name: 'Trainees',
       href: '/trainees',
       icon: Users,
