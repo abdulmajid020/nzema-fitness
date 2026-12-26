@@ -1,19 +1,32 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { FitnessProvider } from '@/context/FitnessContext';
 import { AuthProvider } from '@/context/AuthContext';
+import { ServiceWorkerRegistrar } from '@/components/pwa/ServiceWorkerRegistrar';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
-  weight: ['300', '400', '500', '600', '700', '800'],
+  weight: ['400', '500', '600', '700'],
   subsets: ['latin'],
   variable: '--font-plus-jakarta-sans',
   display: 'swap',
 });
 
+export const viewport: Viewport = {
+  themeColor: '#059669',
+  width: 'device-width',
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
   title: 'Nzema Fitness - Gym Admin Portal',
   description: 'Admin dashboard to manage trainees, memberships, payments, and revenue.',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Nzema Fitness',
+  },
   icons: {
     icon: '/logo.png',
     apple: '/logo.png',
@@ -36,6 +49,7 @@ export default function RootLayout({
             {children}
           </FitnessProvider>
         </AuthProvider>
+        <ServiceWorkerRegistrar />
       </body>
     </html>
   );

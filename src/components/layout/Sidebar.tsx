@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, CreditCard, Settings, LogOut, LogIn } from 'lucide-react';
+import { LayoutDashboard, Users, CreditCard, Settings, LogOut } from 'lucide-react';
 import { useFitness } from '@/context/FitnessContext';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
@@ -35,7 +35,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     },
     {
       name: 'Subscriptions',
-      href: '/#subscriptions',
+      href: '/subscriptions',
       icon: CreditCard,
       badge: metrics.activeSubscriptions ? `${metrics.activeSubscriptions}` : null
     },
@@ -137,8 +137,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         </div>
 
         {/* User Profile & Sign Out Bar */}
-        <div className="p-3 border-t border-slate-200 bg-slate-50/50">
-          {user ? (
+        {user && (
+          <div className="p-3 border-t border-slate-200 bg-slate-50/50">
             <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-slate-200/80 shadow-2xs">
               <div className="flex items-center gap-2 min-w-0">
                 <div className="h-7 w-7 rounded-full bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center justify-center shrink-0">
@@ -162,17 +162,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                 <LogOut className="h-3.5 w-3.5" />
               </button>
             </div>
-          ) : (
-            <Link
-              href="/login"
-              onClick={onClose}
-              className="flex items-center justify-center gap-2 p-2 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-medium text-xs border border-emerald-200 transition"
-            >
-              <LogIn className="h-3.5 w-3.5" />
-              <span>Admin Sign In</span>
-            </Link>
-          )}
-        </div>
+          </div>
+        )}
       </aside>
     </>
   );
