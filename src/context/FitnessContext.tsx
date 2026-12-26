@@ -1,9 +1,11 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
-import { Trainee, Subscription, DashboardMetrics, PaymentStatus, SubscriptionPlanItem } from '@/types/database';
-import { supabase, isConfigured } from '@/lib/supabase/client';
+import { Trainee, Subscription, DashboardMetrics, SubscriptionPlanItem } from '@/types/database';
+import { isConfigured } from '@/lib/supabase/client';
 import { getDaysRemaining } from '@/lib/utils/formatters';
+import { useAuth } from '@/context/AuthContext';
+import { fetchDashboardDataAction, createTraineeAction, updateTraineeAction, deleteTraineeAction, createSubscriptionAction, updateSubscriptionAction, deleteSubscriptionAction, createPlanAction, updatePlanAction, deletePlanAction } from '@/app/actions/fitness';
 
 export const DEFAULT_PLANS: SubscriptionPlanItem[] = [
   { id: '1', name: 'Daily', price: 20, duration_days: 1, description: 'Single visit pass', is_active: true },
@@ -19,7 +21,7 @@ interface FitnessContextType {
   plans: SubscriptionPlanItem[];
   isLoading: boolean;
   metrics: DashboardMetrics;
-  
+
   // Trainee actions
   addTrainee: (trainee: Omit<Trainee, 'id' | 'created_at'>) => Promise<Trainee>;
   updateTrainee: (id: string, updates: Partial<Trainee>) => Promise<void>;
@@ -37,7 +39,7 @@ interface FitnessContextType {
   updatePlan: (id: string, updates: Partial<SubscriptionPlanItem>) => Promise<void>;
   deletePlan: (id: string) => Promise<void>;
 
-  // Centralized Modal Management (eliminates duplicate mounting)
+  // Centralized Modal Management
   isAddTraineeOpen: boolean;
   editingTrainee: Trainee | null;
   openAddTrainee: (trainee?: Trainee | null) => void;
@@ -56,6 +58,7 @@ interface FitnessContextType {
 const FitnessContext = createContext<FitnessContextType | undefined>(undefined);
 
 export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, loading: authLoading } = useAuth();
   const [trainees, setTrainees] = useState<Trainee[]>([]);
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [plans, setPlans] = useState<SubscriptionPlanItem[]>(DEFAULT_PLANS);
@@ -98,70 +101,40 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setEditingSubscription(null);
   }, []);
 
-  // Load live data from Supabase cleanly
+  // Load live data via Next.js Server Action only after the user is authenticated
   useEffect(() => {
-    if (!supabase) {
+    if (authLoading || !user || !isConfigured) {
       return;
     }
 
     let isMounted = true;
 
-    async function fetchData() {
-      if (!supabase) return;
-
-      try {
-        const [{ data: tData, error: tErr }, { data: sData, error: sErr }, { data: plansData, error: pErr }] = await Promise.all([
-          supabase.from('trainees').select('*').order('created_at', { ascending: false }),
-          supabase.from('subscriptions').select('*').order('created_at', { ascending: false }),
-          supabase.from('subscription_plans').select('*').order('price', { ascending: true })
-        ]);
-
-        if (tErr) console.error('Error fetching trainees:', tErr);
-        if (sErr) console.error('Error fetching subscriptions:', sErr);
-        if (pErr) console.error('Error fetching subscription plans:', pErr);
-
+    fetchDashboardDataAction()
+      .then(({ trainees: tData, subscriptions: sData, plans: pData }) => {
         if (!isMounted) return;
-
-        if (tData) {
-          setTrainees(tData as Trainee[]);
-        }
-
-        if (sData) {
-          const traineeMap = new Map((tData as Trainee[] || []).map((t) => [t.id, t]));
-          const enriched = (sData as Subscription[]).map((sub) => {
-            const trainee = traineeMap.get(sub.trainee_id);
-            return {
-              ...sub,
-              trainee_name: sub.trainee_name || trainee?.full_name || 'Member',
-              trainee_phone: sub.trainee_phone || trainee?.phone_number || ''
-            };
-          });
-          setSubscriptions(enriched);
-        }
-
-        if (plansData && plansData.length > 0) {
-          setPlans(plansData as SubscriptionPlanItem[]);
-        }
-      } catch (err) {
+        setTrainees(tData);
+        setSubscriptions(sData);
+        if (pData.length > 0) setPlans(pData);
+      })
+      .catch((err) => {
         console.error('Data loading error:', err);
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    fetchData();
+      })
+      .finally(() => {
+        if (isMounted) setIsLoading(false);
+      });
 
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [user, authLoading]);
 
   // Derived Metrics
   const metrics: DashboardMetrics = useMemo(() => {
     const totalPaid = subscriptions.reduce((sum, s) => sum + (Number(s.amount_paid) || 0), 0);
-    const totalOwing = subscriptions.reduce((sum, s) => sum + Math.max(0, (Number(s.amount) || 0) - (Number(s.amount_paid) || 0)), 0);
+    const totalOwing = subscriptions.reduce(
+      (sum, s) => sum + Math.max(0, (Number(s.amount) || 0) - (Number(s.amount_paid) || 0)),
+      0
+    );
 
     let activeSubscriptions = 0;
     let expiringSubscriptionsCount = 0;
@@ -186,195 +159,112 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       inactiveTrainees: trainees.filter((t) => t.status === 'inactive').length,
       activeSubscriptions,
       expiringSubscriptionsCount,
-      expiredSubscriptionsCount
+      expiredSubscriptionsCount,
     };
   }, [trainees, subscriptions]);
 
-  // Trainee Actions
+  // Trainee Actions (via Server Actions)
   const addTrainee = useCallback(async (data: Omit<Trainee, 'id' | 'created_at'>): Promise<Trainee> => {
-    const member_id = data.member_id?.trim() || `NZM-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newItem: Trainee = {
-      ...data,
-      member_id,
-      id: crypto.randomUUID(),
-      created_at: new Date().toISOString()
-    };
-
-    if (supabase) {
-      const { data: inserted, error } = await supabase.from('trainees').insert([newItem]).select().single();
-      if (error) {
-        console.error('Error adding trainee to Supabase:', error);
-        throw new Error(error.message || 'Failed to save trainee to database');
-      }
-      if (inserted) {
-        setTrainees((prev) => [inserted as Trainee, ...prev]);
-        return inserted as Trainee;
-      }
-    }
-
-    setTrainees((prev) => [newItem, ...prev]);
-    return newItem;
+    const inserted = await createTraineeAction(data);
+    setTrainees((prev) => [inserted, ...prev]);
+    return inserted;
   }, []);
 
   const updateTrainee = useCallback(async (id: string, updates: Partial<Trainee>) => {
-    if (supabase) {
-      const { error } = await supabase.from('trainees').update(updates).eq('id', id);
-      if (error) {
-        console.error('Error updating trainee in Supabase:', error);
-        throw new Error(error.message || 'Failed to update trainee in database');
-      }
-    }
-    setTrainees((prev) => prev.map((t) => (t.id === id ? { ...t, ...updates } : t)));
-    setSubscriptions((prev) => prev.map((s) => s.trainee_id === id ? {
-      ...s,
-      trainee_name: updates.full_name ?? s.trainee_name,
-      trainee_phone: updates.phone_number ?? s.trainee_phone
-    } : s));
+    const updated = await updateTraineeAction(id, updates);
+    setTrainees((prev) => prev.map((t) => (t.id === id ? updated : t)));
+    setSubscriptions((prev) =>
+      prev.map((s) =>
+        s.trainee_id === id
+          ? {
+              ...s,
+              trainee_name: updated.full_name ?? s.trainee_name,
+              trainee_phone: updated.phone_number ?? s.trainee_phone,
+            }
+          : s
+      )
+    );
   }, []);
 
   const deleteTrainee = useCallback(async (id: string) => {
-    if (supabase) {
-      const { error } = await supabase.from('trainees').delete().eq('id', id);
-      if (error) {
-        console.error('Error deleting trainee in Supabase:', error);
-        throw new Error(error.message || 'Failed to delete trainee from database');
-      }
-    }
+    await deleteTraineeAction(id);
     setTrainees((prev) => prev.filter((t) => t.id !== id));
     setSubscriptions((prev) => prev.filter((s) => s.trainee_id !== id));
   }, []);
 
-  const toggleTraineeStatus = useCallback(async (id: string) => {
-    const t = trainees.find((x) => x.id === id);
-    if (t) await updateTrainee(id, { status: t.status === 'active' ? 'inactive' : 'active' });
-  }, [trainees, updateTrainee]);
+  const toggleTraineeStatus = useCallback(
+    async (id: string) => {
+      const t = trainees.find((x) => x.id === id);
+      if (t) await updateTrainee(id, { status: t.status === 'active' ? 'inactive' : 'active' });
+    },
+    [trainees, updateTrainee]
+  );
 
-  // Subscription Actions
-  const addSubscription = useCallback(async (data: Omit<Subscription, 'id' | 'created_at' | 'balance'>): Promise<Subscription> => {
-    const balance = Math.max(0, (Number(data.amount) || 0) - (Number(data.amount_paid) || 0));
-    const trainee = trainees.find((t) => t.id === data.trainee_id);
-    const item: Subscription = {
-      ...data,
-      trainee_name: data.trainee_name || trainee?.full_name || 'Member',
-      trainee_phone: data.trainee_phone || trainee?.phone_number || '',
-      id: crypto.randomUUID(),
-      balance,
-      created_at: new Date().toISOString()
-    };
-
-    if (supabase) {
-      const { data: inserted, error } = await supabase.from('subscriptions').insert([item]).select().single();
-      if (error) {
-        console.error('Error adding subscription to Supabase:', error);
-        throw new Error(error.message || 'Failed to save subscription to database');
-      }
-      if (inserted) {
-        const fullItem = {
-          ...(inserted as Subscription),
-          trainee_name: item.trainee_name,
-          trainee_phone: item.trainee_phone
-        };
-        setSubscriptions((prev) => [fullItem, ...prev]);
-        return fullItem;
-      }
-    }
-
-    setSubscriptions((prev) => [item, ...prev]);
-    return item;
-  }, [trainees]);
+  // Subscription Actions (via Server Actions)
+  const addSubscription = useCallback(
+    async (data: Omit<Subscription, 'id' | 'created_at' | 'balance'>): Promise<Subscription> => {
+      const trainee = trainees.find((t) => t.id === data.trainee_id);
+      const inserted = await createSubscriptionAction({
+        ...data,
+        trainee_name: data.trainee_name || trainee?.full_name || 'Member',
+        trainee_phone: data.trainee_phone || trainee?.phone_number || '',
+      });
+      const enriched: Subscription = {
+        ...inserted,
+        trainee_name: trainee?.full_name || inserted.trainee_name || 'Member',
+        trainee_phone: trainee?.phone_number || inserted.trainee_phone || '',
+      };
+      setSubscriptions((prev) => [enriched, ...prev]);
+      return enriched;
+    },
+    [trainees]
+  );
 
   const updateSubscription = useCallback(async (id: string, updates: Partial<Subscription>) => {
-    const cur = subscriptions.find((s) => s.id === id);
-    if (!cur) return;
-    const amount = updates.amount ?? cur.amount;
-    const amount_paid = updates.amount_paid ?? cur.amount_paid;
-    const balance = Math.max(0, Number(amount) - Number(amount_paid));
-    const payment_status: PaymentStatus = updates.payment_status || (balance === 0 ? 'paid' : amount_paid > 0 ? 'partial' : 'owing');
-    const merged: Subscription = { ...cur, ...updates, balance, payment_status };
-
-    if (supabase) {
-      const { error } = await supabase.from('subscriptions').update({
-        plan_type: merged.plan_type,
-        start_date: merged.start_date,
-        end_date: merged.end_date,
-        amount: merged.amount,
-        amount_paid: merged.amount_paid,
-        balance: merged.balance,
-        payment_status: merged.payment_status,
-        payment_method: merged.payment_method,
-        status: merged.status,
-        notes: merged.notes,
-        updated_at: new Date().toISOString()
-      }).eq('id', id);
-      if (error) {
-        console.error('Error updating subscription in Supabase:', error);
-        throw new Error(error.message || 'Failed to update subscription in database');
-      }
-    }
-    setSubscriptions((prev) => prev.map((s) => (s.id === id ? merged : s)));
-  }, [subscriptions]);
+    const updated = await updateSubscriptionAction(id, updates);
+    setSubscriptions((prev) =>
+      prev.map((s) =>
+        s.id === id
+          ? {
+              ...updated,
+              trainee_name: s.trainee_name,
+              trainee_phone: s.trainee_phone,
+            }
+          : s
+      )
+    );
+  }, []);
 
   const deleteSubscription = useCallback(async (id: string) => {
-    if (supabase) {
-      const { error } = await supabase.from('subscriptions').delete().eq('id', id);
-      if (error) {
-        console.error('Error deleting subscription in Supabase:', error);
-        throw new Error(error.message || 'Failed to delete subscription');
-      }
-    }
+    await deleteSubscriptionAction(id);
     setSubscriptions((prev) => prev.filter((s) => s.id !== id));
   }, []);
 
-  const markSubscriptionAsPaid = useCallback(async (id: string) => {
-    const s = subscriptions.find((x) => x.id === id);
-    if (s) await updateSubscription(id, { amount_paid: s.amount, balance: 0, payment_status: 'paid' });
-  }, [subscriptions, updateSubscription]);
+  const markSubscriptionAsPaid = useCallback(
+    async (id: string) => {
+      const s = subscriptions.find((x) => x.id === id);
+      if (s) await updateSubscription(id, { amount_paid: s.amount, payment_status: 'paid' });
+    },
+    [subscriptions, updateSubscription]
+  );
 
-  // Plan Actions
-  const addPlan = useCallback(async (data: Omit<SubscriptionPlanItem, 'id' | 'created_at' | 'updated_at'>): Promise<SubscriptionPlanItem> => {
-    const item: SubscriptionPlanItem = {
-      ...data,
-      id: crypto.randomUUID(),
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString()
-    };
-    if (supabase) {
-      const { data: inserted, error } = await supabase.from('subscription_plans').insert([item]).select().single();
-      if (error) {
-        console.error('Error adding plan to Supabase:', error);
-        throw new Error(error.message || 'Failed to add subscription plan');
-      } else if (inserted) {
-        const validPlan = inserted as SubscriptionPlanItem;
-        setPlans((prev) => [...prev, validPlan]);
-        return validPlan;
-      }
-    }
-    setPlans((prev) => [...prev, item]);
-    return item;
-  }, []);
+  // Plan Actions (via Server Actions)
+  const addPlan = useCallback(
+    async (data: Omit<SubscriptionPlanItem, 'id' | 'created_at' | 'updated_at'>): Promise<SubscriptionPlanItem> => {
+      const inserted = await createPlanAction(data);
+      setPlans((prev) => [...prev, inserted]);
+      return inserted;
+    },
+    []
+  );
 
   const updatePlan = useCallback(async (id: string, updates: Partial<SubscriptionPlanItem>) => {
-    if (supabase) {
-      const { error } = await supabase.from('subscription_plans').update({
-        ...updates,
-        updated_at: new Date().toISOString()
-      }).eq('id', id);
-      if (error) {
-        console.error('Error updating plan in Supabase:', error);
-        throw new Error(error.message || 'Failed to update plan');
-      }
-    }
-    setPlans((prev) => prev.map((p) => (p.id === id ? { ...p, ...updates } : p)));
+    const updated = await updatePlanAction(id, updates);
+    setPlans((prev) => prev.map((p) => (p.id === id ? updated : p)));
   }, []);
 
   const deletePlan = useCallback(async (id: string) => {
-    if (supabase) {
-      const { error } = await supabase.from('subscription_plans').delete().eq('id', id);
-      if (error) {
-        console.error('Error deleting plan in Supabase:', error);
-        throw new Error(error.message || 'Failed to delete plan');
-      }
-    }
+    await deletePlanAction(id);
     setPlans((prev) => prev.filter((p) => p.id !== id));
   }, []);
 
@@ -397,7 +287,6 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addPlan,
         updatePlan,
         deletePlan,
-        // Modal helpers
         isAddTraineeOpen,
         editingTrainee,
         openAddTrainee,
@@ -408,7 +297,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         closeAddSubscription,
         editingSubscription,
         openEditSubscription,
-        closeEditSubscription
+        closeEditSubscription,
       }}
     >
       {children}

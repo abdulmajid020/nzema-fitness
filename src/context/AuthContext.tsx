@@ -20,11 +20,20 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const mapUser = (u: { id: string; email?: string; user_metadata?: { full_name?: string } }): AuthUser => ({
+const mapUser = (u: {
+  id: string;
+  email?: string;
+  user_metadata?: { full_name?: string; role?: string; [key: string]: unknown };
+  app_metadata?: { role?: string; [key: string]: unknown };
+}): AuthUser => ({
   id: u.id,
   email: u.email || '',
-  name: u.user_metadata?.full_name || u.email?.split('@')[0] || 'Admin',
-  role: 'Administrator'
+  name: typeof u.user_metadata?.full_name === 'string'
+    ? u.user_metadata.full_name
+    : u.email?.split('@')[0] || 'User',
+  role: (typeof u.app_metadata?.role === 'string' && u.app_metadata.role)
+    || (typeof u.user_metadata?.role === 'string' && u.user_metadata.role)
+    || 'Staff',
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -89,8 +98,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const updatePassword = async (password: string) => {
-    if (!password || password.length < 6) {
-      return { success: false, error: 'Password must be at least 6 characters' };
+    if (!password || password.length < 8) {
+      return { success: false, error: 'Password must be at least 8 characters' };
     }
     if (!supabase) {
       return { success: false, error: 'Database connection is not configured' };

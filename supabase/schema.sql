@@ -97,14 +97,32 @@ CREATE TRIGGER trigger_subscription_plans_updated_at
 BEFORE UPDATE ON public.subscription_plans
 FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 
--- AUTOMATIC BALANCE CALCULATION TRIGGER
+-- AUTOMATIC BALANCE CALCULATION TRIGGER (clamped to >= 0 to match application logic)
 CREATE OR REPLACE FUNCTION public.handle_subscription_balance()
 RETURNS TRIGGER AS $$
 BEGIN
-    NEW.balance = COALESCE(NEW.amount, 0) - COALESCE(NEW.amount_paid, 0);
+    NEW.balance = GREATEST(0, COALESCE(NEW.amount, 0) - COALESCE(NEW.amount_paid, 0));
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
+
+-- AUTOMATIC SEQUENTIAL MEMBER_ID GENERATOR (avoids random collision risk)
+CREATE SEQUENCE IF NOT EXISTS public.trainee_member_id_seq START 1001;
+
+CREATE OR REPLACE FUNCTION public.generate_trainee_member_id()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.member_id IS NULL OR btrim(NEW.member_id) = '' THEN
+        NEW.member_id = 'NZM-' || nextval('public.trainee_member_id_seq');
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trigger_generate_trainee_member_id ON public.trainees;
+CREATE TRIGGER trigger_generate_trainee_member_id
+BEFORE INSERT ON public.trainees
+FOR EACH ROW EXECUTE FUNCTION public.generate_trainee_member_id();
 
 DROP TRIGGER IF EXISTS trigger_calculate_subscription_balance ON public.subscriptions;
 CREATE TRIGGER trigger_calculate_subscription_balance

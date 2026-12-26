@@ -60,11 +60,11 @@ BEGIN
     END IF;
 END $$;
 
--- Automatic trigger to guarantee balance is always (amount - amount_paid)
+-- Automatic trigger to guarantee balance is always non-negative (GREATEST(0, amount - amount_paid))
 CREATE OR REPLACE FUNCTION public.handle_subscription_balance()
 RETURNS TRIGGER AS $$
 BEGIN
-    NEW.balance = COALESCE(NEW.amount, 0) - COALESCE(NEW.amount_paid, 0);
+    NEW.balance = GREATEST(0, COALESCE(NEW.amount, 0) - COALESCE(NEW.amount_paid, 0));
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
@@ -94,8 +94,9 @@ FOR EACH ROW EXECUTE FUNCTION public.handle_updated_at();
 ALTER TABLE public.subscription_plans ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Allow authenticated read/write access to subscription_plans" ON public.subscription_plans;
-CREATE POLICY "Allow authenticated read/write access to subscription_plans"
-ON public.subscription_plans FOR ALL TO anon, authenticated
+DROP POLICY IF EXISTS "Allow authenticated full access to subscription_plans" ON public.subscription_plans;
+CREATE POLICY "Allow authenticated full access to subscription_plans"
+ON public.subscription_plans FOR ALL TO authenticated
 USING (true) WITH CHECK (true);
 
 -- Seed initial plans
@@ -121,8 +122,9 @@ CREATE TABLE IF NOT EXISTS public.system_settings (
 ALTER TABLE public.system_settings ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Allow authenticated read/write access to system_settings" ON public.system_settings;
-CREATE POLICY "Allow authenticated read/write access to system_settings"
-ON public.system_settings FOR ALL TO anon, authenticated
+DROP POLICY IF EXISTS "Allow authenticated full access to system_settings" ON public.system_settings;
+CREATE POLICY "Allow authenticated full access to system_settings"
+ON public.system_settings FOR ALL TO authenticated
 USING (true) WITH CHECK (true);
 
 -- 6. RELOAD POSTGREST SCHEMA CACHE
