@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { DollarSign, Users, AlertCircle, CheckCircle, Clock } from 'lucide-react';
+import { DollarSign, Users, AlertCircle, Clock } from 'lucide-react';
 import { useFitness } from '@/context/FitnessContext';
 import { formatCurrency } from '@/lib/utils/formatters';
 
@@ -12,9 +12,9 @@ export const StatCards: React.FC = () => {
   const collectionRate = totalExpected > 0 ? Math.round((metrics.totalRevenue / totalExpected) * 100) : 100;
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
       {/* 1. REVENUE (Type: Donut Chart & Bars) */}
-      <div className="col-span-2 sm:col-span-1 rounded-xl bg-white border border-slate-200 p-3.5 sm:p-4 transition shadow-xs hover:shadow-sm hover:border-slate-300 flex flex-col justify-between">
+      <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 p-3.5 sm:p-4 transition shadow-xs hover:shadow-sm hover:border-emerald-300 flex flex-col justify-between">
         <div>
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -58,7 +58,7 @@ export const StatCards: React.FC = () => {
       </div>
 
       {/* 2. PENDING / OWING (Type: Stacked Bars) */}
-      <div className="col-span-1 rounded-xl bg-white border border-slate-200 p-3.5 sm:p-4 transition shadow-xs hover:shadow-sm hover:border-slate-300 flex flex-col justify-between">
+      <div className="col-span-1 rounded-xl bg-rose-50/70 border border-rose-200/80 p-3.5 sm:p-4 transition shadow-xs hover:shadow-sm hover:border-rose-300 flex flex-col justify-between">
         <div>
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -92,7 +92,7 @@ export const StatCards: React.FC = () => {
       </div>
 
       {/* 3. TOTAL TRAINEES (Type: Sparkline Wave Curve) */}
-      <div className="col-span-1 rounded-xl bg-white border border-slate-200 p-3.5 sm:p-4 transition shadow-xs hover:shadow-sm hover:border-slate-300 flex flex-col justify-between">
+      <div className="col-span-1 rounded-xl bg-blue-50/70 border border-blue-200/80 p-3.5 sm:p-4 transition shadow-xs hover:shadow-sm hover:border-blue-300 flex flex-col justify-between">
         <div>
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
@@ -135,35 +135,8 @@ export const StatCards: React.FC = () => {
         </div>
       </div>
 
-      {/* 4. ACTIVE PLANS (Type: Dual Progress Bars) */}
-      <div className="col-span-1 rounded-xl bg-white border border-slate-200 p-3.5 sm:p-4 transition shadow-xs hover:shadow-sm hover:border-slate-300 flex flex-col justify-between">
-        <div>
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-              Active Plans
-            </span>
-            <CheckCircle className="h-4 w-4 text-teal-600" />
-          </div>
-
-          <div className="mt-2">
-            <div className="text-xl font-bold text-slate-900 tracking-tight">
-              {metrics.activeSubscriptions}
-            </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              Valid memberships
-            </div>
-          </div>
-        </div>
-
-        {/* Visual Graphic: Two-Tone Stacked Bars */}
-        <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5">
-          <div className="h-1.5 w-1/2 rounded-sm bg-emerald-500" />
-          <div className="h-1.5 w-full rounded-sm bg-blue-500" />
-        </div>
-      </div>
-
       {/* 5. EXPIRING SOON (Type: Pie Chart & Legend) */}
-      <div className="col-span-1 rounded-xl bg-white border border-slate-200 p-3.5 sm:p-4 transition shadow-xs hover:shadow-sm hover:border-slate-300 flex flex-col justify-between">
+      <div className="col-span-1 rounded-xl bg-amber-50/70 border border-amber-200/80 p-3.5 sm:p-4 transition shadow-xs hover:shadow-sm hover:border-amber-300 flex flex-col justify-between">
         <div>
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
